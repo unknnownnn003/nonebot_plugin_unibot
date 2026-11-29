@@ -2,13 +2,14 @@
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
+from io import BytesIO
 from itertools import groupby
 
 from PIL import Image, ImageColor, ImageDraw, ImageOps
 
 from . import resources
 from .chart_progress import ChartProgress, summarize
-from .image_components import RESAMPLE, brand, contain, cover, label, playerbar, png, rounded, score_digits, wrap
+from .image_components import brand, contain, cover, label, playerbar, png, rounded, score_digits
 from .job_store import check_render_cancelled
 
 INK, MUTED = "#182d43", "#3f5568"
@@ -29,9 +30,10 @@ LOW_RANKS = ((800000, "BBB"), (700000, "BB"), (600000, "B"), (500000, "C"), (0, 
 WIDTH, COLS = 1440, 10
 CARD_WIDTH, CARD_GAP, STRIDE = 132, 8, 207
 HEADER, GROUP_HEIGHT, FOOTER = 430, 139, 56
-# The 190-card 4A image fits at full scale. Also bound pixel count when
-# many small constant groups add more whitespace and section headers.
-PAGE_CARDS, MAX_HEIGHT = 200, 6500
+# Allow 500 cards at full scale while bounding the height of fragmented groups.
+PAGE_CARDS, MAX_HEIGHT = 500, 12500
+# Keep base64-encoded images within the presentation store's 16 MiB limit.
+MAX_PNG_BYTES = 11 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -39,15 +41,6 @@ class PageGroup:
     constant: Decimal | None
     rows: tuple[ChartProgress, ...]
     stats: dict
-
-
-@lru_cache(maxsize=512)
-def _title(value):
-    return wrap(value, 18, CARD_WIDTH - 14)
-
-
-def _stride(rows):
-    return STRIDE + 22 * (max(len(_title(row.song.attributes["title"])) for row in rows) - 1)
 
 
 def paginate(rows, *, grouped):
@@ -59,21 +52,14 @@ def paginate(rows, *, grouped):
         stats = summarize(bucket)
         offset = 0
         while offset < len(bucket):
-            take, cards_height = 0, 0
-            while offset + take < len(bucket) and count + take < PAGE_CARDS:
-                start = offset + take
-                batch = bucket[start:start + min(COLS, PAGE_CARDS - count - take)]
-                stride = _stride(batch)
-                if height + GROUP_HEIGHT + cards_height + stride > MAX_HEIGHT and (groups or take):
-                    break
-                take += len(batch)
-                cards_height += stride
-            if take == 0:
+            available_rows = (MAX_HEIGHT - height - GROUP_HEIGHT) // STRIDE
+            take = min(len(bucket) - offset, PAGE_CARDS - count, available_rows * COLS)
+            if take <= 0:
                 pages.append(groups)
                 groups, height, count = [], HEADER + FOOTER, 0
                 continue
             groups.append(PageGroup(constant, tuple(bucket[offset:offset + take]), stats))
-            height += GROUP_HEIGHT + cards_height
+            height += GROUP_HEIGHT + ((take + COLS - 1) // COLS) * STRIDE
             count += take
             offset += take
     if groups:
@@ -240,9 +226,7 @@ def card(canvas, x, y, row, marked):
     if score is not None:
         band = "SSS+" if score >= 1009000 else "SSS" if score >= 1007500 else ""
     bg, outline = (("#e0e8eb", "#bdcbd0") if score is None else RANK_BG.get(band, (PAPER, LINE)))
-    title = _title(row.song.attributes["title"])
-    offset = 22 * (len(title) - 1)
-    rounded(canvas, (x, y, x + CARD_WIDTH - 1, y + STRIDE + offset - 8), 10, bg, outline)
+    rounded(canvas, (x, y, x + CARD_WIDTH - 1, y + STRIDE - 8), 10, bg, outline)
     cx, cy = x + 5, y + 5
     side = CARD_WIDTH - 10
     right, bottom = cx + side, cy + side
@@ -265,10 +249,7 @@ def card(canvas, x, y, row, marked):
         label(canvas, (right - 50, cy, right, cy + 22), "EXP↑", 16, PAPER, "center", fit=True)
     if row.tier:
         pill(canvas, (right - 44, bottom - 22, right, bottom), ACHIEVEMENTS[row.tier - 1][0], size=16)
-    for index, text in enumerate(title):
-        top = bottom + 2 + 22 * index
-        label(canvas, (cx, top, right, top + 22), text, 18, INK, fit=True)
-    bottom += offset
+    label(canvas, (cx, bottom + 2, right, bottom + 24), row.song.attributes["title"], 18, INK)
     if score is None:
         label(canvas, (cx, bottom + 24, right, bottom + 51), "未游玩", 18, MUTED)
     else:
@@ -277,18 +258,18 @@ def card(canvas, x, y, row, marked):
         if not rank:
             rank = score_to_rank(score) if score >= 900000 else next(
                 name for cutoff, name in LOW_RANKS if score >= cutoff)
-        box = (cx, bottom - offset - 23, cx + 56, bottom - offset)
+        box = (cx, bottom - 23, cx + 56, bottom)
         rounded(canvas, box, 6, BADGES[band][0] if band else "#425d72")
         label(canvas, box, rank, 21, "#573400" if band else PAPER, "center", fit=True)
-    label(canvas, (cx, bottom + 51, right, y + STRIDE + offset - 10),
+    label(canvas, (cx, bottom + 51, right, y + STRIDE - 10),
           f"OP {row.op:.2f} / {row.maximum:.2f}", 14, MUTED, fit=True)
 
 
 def draw_chulist_image(player, images, query, stats, groups, page, page_count, marked, stopped=None):
     matrices = [[group.rows[i:i + COLS] for i in range(0, len(group.rows), COLS)] for group in groups]
-    strides = [[_stride(batch) for batch in matrix] for matrix in matrices]
-    height = HEADER + sum(GROUP_HEIGHT + sum(rows) for rows in strides) + FOOTER
-    if sum(len(group.rows) for group in groups) > PAGE_CARDS:
+    height = HEADER + sum(GROUP_HEIGHT + len(matrix) * STRIDE for matrix in matrices) + FOOTER
+    count = sum(len(group.rows) for group in groups)
+    if count > PAGE_CARDS or height > MAX_HEIGHT:
         raise ValueError("Oversized chulist page")
     canvas = Image.new("RGB", (WIDTH, height), BG)
     draw = ImageDraw.Draw(canvas)
@@ -323,7 +304,7 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
 
     total = stats["chart_count"]
     y = HEADER
-    for group, matrix, heights in zip(groups, matrices, strides):
+    for group, matrix in zip(groups, matrices):
         stats = group.stats
         rounded(canvas, (19, y, 1421, y + 115), 16, PAPER, LINE)
         rounded(canvas, (29, y + 10, 150, y + 70), 13, "#eadff3")
@@ -338,16 +319,21 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
         tally(canvas, 176, y + 78, 815, stats)
         extra_tally(canvas, y + 34, stats)
         top = y + 127
-        for batch, stride in zip(matrix, heights):
+        for batch in matrix:
             for index, row in enumerate(batch):
                 check_render_cancelled(stopped)
                 card(canvas, 24 + index * (CARD_WIDTH + CARD_GAP), top,
                      row, (row.song.id, row.chart.difficulty) in marked)
-            top += stride
-        y += GROUP_HEIGHT + sum(heights)
-    count = sum(len(group.rows) for group in groups)
+            top += STRIDE
+        y += GROUP_HEIGHT + len(matrix) * STRIDE
     label(canvas, (26, y, WIDTH - 26, y + 45),
           f"第 {page} / {page_count} 页     本页 {count} 张     共匹配 {total} 张",
           26, MUTED, "right", fit=True)
     check_render_cancelled(stopped)
-    return png(canvas)
+    content = png(canvas)
+    check_render_cancelled(stopped)
+    if len(content) <= MAX_PNG_BYTES:
+        return content
+    with BytesIO() as buffer:
+        canvas.save(buffer, format="JPEG", quality=92)
+        return buffer.getvalue()

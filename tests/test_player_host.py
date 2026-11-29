@@ -156,7 +156,7 @@ async def check_progress(snapshot):
     op.prefetch_jackets.assert_awaited_with({2:None, 3:None, 4:None})
 
     large = Catalog(dict(songs=[dict(id=i, title=f'Chart {i}', difficulties=[
-        chart(constant=14.8 if i > 242 else 14.9)]) for i in range(1, 451)]))
+        chart(constant=14.8 if i > 242 else 14.9)]) for i in range(1, 552)]))
     for invalid in ('', ',， |', '14+ --noca', 'ori--nocat', '14+ su', '14+ sun+ 東方', '14 14+', 'sun sun+',
                     'ori 车万', '14+ --page', '14+ --page -1', '14+ --page 0', '14+ --page 1 --page 2'):
         assert (await op.query_progress(small, invalid, base))['code'] == 'INVALID_ARGUMENT', invalid
@@ -164,21 +164,22 @@ async def check_progress(snapshot):
     assert (await op.query_progress(small, '14 14.8', base))['code'] == 'NOT_FOUND'
     full = cp.eligible_charts(large, scores)
     pages = pi.paginate(full, grouped=True)
-    assert [sum(len(group.rows) for group in page) for page in pages] == [200,200,50]
+    assert [sum(len(group.rows) for group in page) for page in pages] == [500,51]
     assert [row for page in pages for group in page for row in group.rows] == full
-    assert pages[0][0].stats == pages[1][0].stats
+    assert pages[0][-1].stats == pages[1][0].stats
     many_groups = [replace(full[i], constant=Decimal(f'14.{i:02d}')) for i in range(40)]
     height_pages = pi.paginate(many_groups, grouped=True)
     assert len(height_pages) > 1
     assert [row for page in height_pages for group in page for row in group.rows] == many_groups
-    for page_number in (1,2,3):
-        with patch.object(op, 'draw_chulist_image', return_value=b'offline'):
-            result = await op.query_progress(small, f'14+ --page {page_number}', large)
-        assert result['data']['page'] == page_number and result['data']['page_count'] == 3
-        assert result['data']['page_chart_count'] == (50 if page_number == 3 else 200)
-        assert all(result['data'][key] == value for key,value in cp.summarize(full).items())
-    result = await op.query_progress(small, '14+ --page 4', large)
-    assert result['code']=='INVALID_ARGUMENT' and '1–3' in result['fallback_text']
+    for option in ('', ' --nocat'):
+        for page_number, count in enumerate((500, 51), 1):
+            with patch.object(op, 'draw_chulist_image', return_value=b'offline'):
+                result = await op.query_progress(small, f'14+ --page {page_number}{option}', large)
+            assert result['data']['page'] == page_number and result['data']['page_count'] == 2
+            assert result['data']['page_chart_count'] == count
+            assert all(result['data'][key] == value for key,value in cp.summarize(full).items())
+    result = await op.query_progress(small, '14+ --page 3', large)
+    assert result['code']=='INVALID_ARGUMENT' and '1–2' in result['fallback_text']
 
 def check_image_polish():
     for filename, sample in [
@@ -237,6 +238,16 @@ def check_image_polish():
         track.assert_not_called()
         assert not any(str(call.args[2]).startswith(("这里逐", "筛选谱面 OP 合计"))
                        for call in labels.call_args_list)
+    title = "比卡片宽很多的曲名\nLong song title"
+    long_title_catalog = Catalog(dict(songs=[dict(id=1, title=title, difficulties=[
+        dict(difficulty=3, level='14+', level_value=14.9)])]))
+    row = cp.eligible_charts(long_title_catalog, [])[0]
+    with Image.new("RGB", (pi.CARD_WIDTH, pi.STRIDE)) as canvas:
+        pi.card(canvas, 0, 0, row, False)
+        with canvas.crop((5, pi.CARD_WIDTH - 3, pi.CARD_WIDTH - 5, pi.CARD_WIDTH + 19)) as rendered:
+            with Image.new("RGB", rendered.size, rendered.getpixel((0, 0))) as expected:
+                pi.label(expected, (0, 0, expected.width, expected.height), "比卡片宽很...", 18, pi.INK)
+                assert rendered.tobytes() == expected.tobytes()
     official, summary, levels = cp.profile_progress({"over_power": 100}, rows)
     with patch.object(pi, 'label', wraps=pi.label) as labels, patch.object(pi, 'brand', wraps=pi.brand) as brand:
         content = pi.draw_player_info({}, {}, official, summary, levels)
