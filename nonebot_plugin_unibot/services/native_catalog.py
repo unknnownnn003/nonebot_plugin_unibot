@@ -10,7 +10,7 @@ NATIVE_CATALOG = json.loads(r'''{
           "chu放弃"
         ],
         "command": "放弃",
-        "line": 85,
+        "line": 86,
         "matcher": "giveup_cmd",
         "module": "chuguess",
         "registration": "on_command"
@@ -21,7 +21,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
     "native_commands": [
       {
-        "line": 86,
+        "line": 87,
         "matcher": "guess_cmd",
         "module": "chuguess",
         "pattern": "^[\\.。/]?猜\\s*(.+)?$",
@@ -31,7 +31,7 @@ NATIVE_CATALOG = json.loads(r'''{
       {
         "command": "chuguess",
         "condition": "当前群已有游戏，且命令参数为猜测内容。",
-        "line": 83,
+        "line": 84,
         "matcher": "chuguess_cmd",
         "module": "chuguess",
         "registration": "on_command"
@@ -46,7 +46,7 @@ NATIVE_CATALOG = json.loads(r'''{
           "chu提示"
         ],
         "command": "提示",
-        "line": 84,
+        "line": 85,
         "matcher": "hint_cmd",
         "module": "chuguess",
         "registration": "on_command"
@@ -59,7 +59,7 @@ NATIVE_CATALOG = json.loads(r'''{
       {
         "command": "chuguess",
         "condition": "当前群没有进行中的游戏；参数为难度或留空。",
-        "line": 83,
+        "line": 84,
         "matcher": "chuguess_cmd",
         "module": "chuguess",
         "registration": "on_command"
@@ -72,7 +72,7 @@ NATIVE_CATALOG = json.loads(r'''{
       {
         "command": "chuguess",
         "condition": "当前群已有游戏，且命令参数为空。",
-        "line": 83,
+        "line": 84,
         "matcher": "chuguess_cmd",
         "module": "chuguess",
         "registration": "on_command"
@@ -87,7 +87,7 @@ NATIVE_CATALOG = json.loads(r'''{
           "中二帮助"
         ],
         "command": "chuhelp",
-        "line": 10,
+        "line": 11,
         "matcher": "chuhelp_cmd",
         "module": "help",
         "registration": "on_command"
@@ -252,7 +252,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
     "native_commands": [
       {
-        "line": 20,
+        "line": 21,
         "matcher": "recommend_cmd",
         "module": "recommendation",
         "pattern": "^推什么\\s*(.+)?$",
@@ -277,7 +277,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_commands": [
       {
         "command": "添加别名",
-        "line": 305,
+        "line": 306,
         "matcher": "add_alias_cmd",
         "module": "song",
         "registration": "on_command"
@@ -289,7 +289,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_commands": [
       {
         "command": "删除别名",
-        "line": 306,
+        "line": 307,
         "matcher": "del_alias_cmd",
         "module": "song",
         "permission_source": "SUPERUSER",
@@ -302,7 +302,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_commands": [
       {
         "command": "查看别名",
-        "line": 307,
+        "line": 308,
         "matcher": "view_alias_cmd",
         "module": "song",
         "registration": "on_command"
@@ -313,7 +313,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
     "native_commands": [
       {
-        "line": 27,
+        "line": 28,
         "matcher": "song_query",
         "module": "song",
         "pattern": "^(.+)是什么歌$",
@@ -325,7 +325,7 @@ NATIVE_CATALOG = json.loads(r'''{
     "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
     "native_commands": [
       {
-        "line": 27,
+        "line": 28,
         "matcher": "song_query",
         "module": "song",
         "pattern": "^(.+)是什么歌$",
@@ -333,7 +333,7 @@ NATIVE_CATALOG = json.loads(r'''{
       },
       {
         "command": "查歌",
-        "line": 283,
+        "line": 284,
         "matcher": "lookup_cmd",
         "module": "song",
         "registration": "on_command"
@@ -417,7 +417,7 @@ NATIVE_ONLY_COMMANDS = json.loads(r'''[
   },
   {
     "command": "chu查歌",
-    "line": 380,
+    "line": 381,
     "matcher": "jp_lookup_cmd",
     "module": "song",
     "registration": "on_command"

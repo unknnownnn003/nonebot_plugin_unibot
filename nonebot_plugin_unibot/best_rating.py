@@ -2,16 +2,16 @@
 from nonebot.adapters.onebot.v11 import Bot, Message, MessageEvent
 from nonebot.params import CommandArg
 from nonebot import on_command
-from PIL import Image, ImageDraw
+from PIL import Image
 import asyncio
 import math
 from typing import Any, Dict, List, Tuple
 from .song import download_jacket
 from .services.image_components import (
     DIFFICULTY_ASSETS, DIFFICULTY_COLORS, LEVELS, RESAMPLE, badge, brand, contain,
-    cover, label, playerbar, png, rating_number, rating_pair, rounded, score_digits, ui, wrap,
+    label, playerbar, png, rating_number, rating_pair, rounded, score_digits, ui,
 )
-from .services import legacy_rating
+from .services import arcade, legacy_rating
 from .services.job_store import check_render_cancelled
 best_rating_cmd = on_command("b30", priority=5, block=True)
 best_rating_50_cmd = on_command("b50", priority=5, block=True)
@@ -127,7 +127,7 @@ MUTED = "#45546a"
 PAPER = "#ffffff"
 CLOUD = "#eff6f9"
 LINE = "#d1e1e5"
-CARD_WIDTH, CARD_HEIGHT, GAP = 218, 384, 10
+CARD_WIDTH, CARD_HEIGHT, GAP = 218, 354, 10
 COLUMNS = 5
 WIDTH = COLUMNS * (CARD_WIDTH + GAP) - GAP + 24
 
@@ -143,10 +143,9 @@ def _legacy_difficulty(card, item, side, *, jp=False):
     label(card, constant_box, f"{item['level_value']:.{2 if jp else 1}f}", 19, PAPER, "center", fit=jp)
 
 
-def _card(item, number, jacket, title, *, legacy=False, jp=False):
+def _card(item, number, jacket, *, legacy=False, jp=False):
     width = CARD_WIDTH
-    offset = (len(title) - 1) * 30
-    height = CARD_HEIGHT + offset
+    height = CARD_HEIGHT
     card = Image.new("RGB", (width, height), CLOUD)
     rounded(card, (0, 0, width - 1, height - 1), 16, PAPER, LINE)
     side = width - 12
@@ -155,7 +154,7 @@ def _card(item, number, jacket, title, *, legacy=False, jp=False):
     else:
         mask = Image.new("L", (side, side))
         rounded(mask, (0, 0, side - 1, side - 1), 11, 255)
-        card.paste(cover(jacket, side), (6, 6), mask)
+        card.paste(arcade.jacket_frame(jacket, item["level_index"], side), (6, 6), mask)
     rounded(card, (10, 10, 60, 39), 12, INK)
     label(card, (10, 10, 60, 39), f"{number:02}", 23, PAPER, "center")
     badge(card, (width - 100, 8, width - 10, 38), "rank", item["rank"])
@@ -175,14 +174,11 @@ def _card(item, number, jacket, title, *, legacy=False, jp=False):
         rounded(card, (width - 64, side + 6, width - 10, side + 32), 9, INK)
         label(card, (width - 64, side + 4, width - 10, side + 30),
               f"{item['level_value']:.{2 if jp else 1}f}", 20, PAPER, "center", fit=jp)
-    for index, line in enumerate(title):
-        top = 247 + index * 30
-        label(card, (11, top, width - 10, top + 30), line, 24, INK, fit=not (legacy or jp))
-    score_digits(card, (10, 280 + offset, width - 10, 322 + offset), item["score"])
-    badge(card, (7, 324 + offset, width // 2 - 2, 350 + offset), "clear", item["clear"])
-    badge(card, (width // 2 + 2, 324 + offset, width - 7, 350 + offset), "combo", item["full_combo"])
-    rounded(card, (7, 353 + offset, width - 8, height - 6), 10, "#e7f1f4")
-    rating_pair(card, (7, 353 + offset, width - 7, height - 5), item["rating"], 4,
+    score_digits(card, (10, 250, width - 10, 292), item["score"])
+    badge(card, (7, 294, width // 2 - 2, 320), "clear", item["clear"])
+    badge(card, (width // 2 + 2, 294, width - 7, 320), "combo", item["full_combo"])
+    rounded(card, (7, 323, width - 8, height - 6), 10, "#e7f1f4")
+    rating_pair(card, (7, 323, width - 7, height - 5), item["rating"], 4,
                 gap=8, group="chart-rating", centered=True,
                 **(_legacy_rating_style(item["rating"]) if legacy else {}))
     return card
@@ -210,27 +206,13 @@ def _legacy_header(canvas, summary, version, logo, *, jp=False):
 
 def _draw_ranking(player, player_assets, jacket_images, groups, heading, value, stopped, *, legacy=None, jp=None):
     width = WIDTH
-    layouts = []
-    for _, limit, items, _, _ in groups:
-        titles = []
-        for item in items:
-            check_render_cancelled(stopped)
-            title = item["song_name"]
-            titles.append([title] if legacy or jp else wrap(title, 24, CARD_WIDTH - 24))
-        strides = []
-        for start in range(0, math.ceil(limit / COLUMNS) * COLUMNS, COLUMNS):
-            lines = max((len(title) for title in titles[start:start + COLUMNS]), default=1)
-            strides.append(CARD_HEIGHT + GAP + (lines - 1) * 30)
-        layouts.append((titles, strides))
-    height = 260 + sum(76 + sum(strides) for _, strides in layouts)
+    stride = CARD_HEIGHT + GAP
+    height = 260 + sum(76 + math.ceil(limit / COLUMNS) * stride
+                       for _, limit, _, _, _ in groups)
     if legacy:
         height += 78 if jp else 54
     canvas = Image.new("RGB", (width, height), CLOUD)
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, width, 246), fill="#fff7dc")
-    draw.polygon(((int(width * .58), 0), (width, 0), (width, 246), (int(width * .38), 246)), fill="#e6f4f5")
-    draw.polygon(((int(width * .86), 0), (width, 0), (width, 246), (int(width * .66), 246)), fill="#f4e8f6")
-    draw.line((0, 246, width, 246), fill=LINE, width=2)
+    arcade.header(canvas, 246)
     if legacy is None:
         contain(canvas, playerbar(player, player_assets), (15, 8, 683, 238))
     elif jp:
@@ -253,7 +235,7 @@ def _draw_ranking(player, player_assets, jacket_images, groups, heading, value, 
         from .services.jp_history import LOGO_IDS
         contain(canvas, ui("version", str(LOGO_IDS.get(jp[0]))), (702, 23, 954, 100), trim=True)
     y = 250
-    for (title, _, items, mean, color), (titles, strides) in zip(groups, layouts):
+    for title, limit, items, mean, color in groups:
         rounded(canvas, (15, y + 15, 23, y + 57), 4, color)
         label(canvas, (36, y + 5, 330, y + 66), title, 39, INK)
         if legacy:
@@ -263,11 +245,11 @@ def _draw_ranking(player, player_assets, jacket_images, groups, heading, value, 
         else:
             label(canvas, (335, y + 5, width - 17, y + 66), f"均值 {mean:.4f}", 27, MUTED, "right")
         y += 76
-        for row, stride in enumerate(strides):
+        for row in range(math.ceil(limit / COLUMNS)):
             for i in range(row * COLUMNS, min((row + 1) * COLUMNS, len(items))):
                 check_render_cancelled(stopped)
                 item = items[i]
-                card = _card(item, i + 1, jacket_images.get(item["jacket_id"]), titles[i],
+                card = _card(item, i + 1, jacket_images.get(item["jacket_id"]),
                              legacy=legacy is not None, jp=jp is not None)
                 canvas.paste(card, (12 + i % COLUMNS * (CARD_WIDTH + GAP), y))
             y += stride
@@ -286,7 +268,7 @@ def _draw_ranking(player, player_assets, jacket_images, groups, heading, value, 
         label(canvas, (15, y + 29, width - 15, y + 55), "2021 日服末期定数 · 使用当前最好成绩 · 模拟总值均除以 40",
               17, MUTED, "center", fit=True)
     check_render_cancelled(stopped)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 def draw_b30_image(player, items, jacket_images, player_assets, average, stopped=None):

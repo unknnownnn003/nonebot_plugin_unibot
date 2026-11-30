@@ -3,9 +3,10 @@ from decimal import Decimal
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from . import arcade
 from .image_components import (
     DIFFICULTY_ASSETS, DIFFICULTY_COLORS, LEVELS, RESAMPLE, badge, brand, contain, cover,
-    label, measure, playerbar, png, rounded, score_digits, ui, wrap,
+    label, measure, playerbar, png, score_digits, ui, wrap,
 )
 from .resources import decode_png
 
@@ -43,11 +44,9 @@ def _header(song, jacket, kind, *, compact=False, jp=None):
     more = sum(line_height for _, line_height, _, _ in overflow)
     metadata_height = 67 if compact else 108
     canvas = Image.new("RGB", (WIDTH, height + more + metadata_height), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, WIDTH, height + more - 1), fill="#fff5d9")
-    draw.polygon(((640, 0), (WIDTH, 0), (WIDTH, height + more - 1), (505, height + more - 1)), fill="#dbefec")
+    arcade.header(canvas, height + more)
     side = height - 51
-    rounded(canvas, (21, 19, side + 37, side + 35), 15, PAPER, LINE)
+    arcade.panel(canvas, (21, 19, side + 37, side + 35), 15, PAPER, LINE)
     if jacket is None:
         label(canvas, (29, 27, 29 + side, 27 + side), "缺曲绘", 25, MUTED, "center")
     else:
@@ -72,7 +71,7 @@ def _header(song, jacket, kind, *, compact=False, jp=None):
     for index, value in enumerate((song.get("genre") or "—", center, f"ID  {song['id']}")):
         x = left + index * (cell + 10)
         box = (x, height - 68, x + cell, height - 27)
-        rounded(canvas, box, 11, PAPER)
+        arcade.panel(canvas, box, 11, PAPER)
         label(canvas, box, value, 23, INK, "center", fit=True)
     y = height
     for line, line_height, size, color in overflow:
@@ -116,7 +115,7 @@ def _aliases(values):
     canvas = Image.new("RGB", (WIDTH, y + row_height + 14), BG)
     label(canvas, (28, 0, 116, 34), "别名", 23, MUTED)
     for x, y, width, height, lines in labels:
-        rounded(canvas, (x, y, x + width, y + height), 10, "#f9fdfc", LINE)
+        arcade.panel(canvas, (x, y, x + width, y + height), 10, "#f9fdfc", LINE)
         for i, line in enumerate(lines):
             label(canvas, (x + 10, y + 34 * i, x + width - 10, y + 34 * (i + 1)),
                   line, 23, INK, "center", fit=True)
@@ -130,7 +129,7 @@ def _difficulty(canvas, x, y, index, *, compact=False):
     width, height = (181, 44) if compact else (272, 66)
     box = (x, y, x + width, y + height)
     if not contain(canvas, ui("difficulty", DIFFICULTY_ASSETS[index]), box):
-        rounded(canvas, box, 4, DIFFICULTY_COLORS[index])
+        arcade.panel(canvas, box, 4, DIFFICULTY_COLORS[index])
         label(canvas, box, LEVELS[index], 34, PAPER, "center", fit=True)
 
 
@@ -151,7 +150,7 @@ def _level(canvas, x, y, chart, *, compact=False):
     fallback = value + ("+" if plus else "")
     board = ui("level", "we-board" if we else "standard-board")
     if board is None:
-        rounded(canvas, box, 5, "#edf1f6" if we else "#254354")
+        arcade.panel(canvas, box, 5, "#edf1f6" if we else "#254354")
         label(canvas, box, fallback, 32, INK if we else PAPER, "center", fit=True)
         return
     board = board.copy()
@@ -218,7 +217,7 @@ def _notes(canvas, y, chart):
     x0, width = 221, WIDTH - 221 - 48
     label(canvas, (20, y + 77, 220, y + 134), f"物量 {notes.get('total') if notes.get('total') is not None else '—'}",
           24, INK, "center", fit=True)
-    rounded(canvas, (x0, y + 82, x0 + width, y + 99), 3, "#e3e9ed")
+    arcade.panel(canvas, (x0, y + 82, x0 + width, y + 99), 3, "#e3e9ed")
     if all(type(val) is int and val >= 0 for val in vals) and (total := sum(vals)):
         start = x0
         count = 0
@@ -230,7 +229,7 @@ def _notes(canvas, y, chart):
             start = end
     for j, ((name, _, color), val) in enumerate(zip(NOTE_TYPES, vals)):
         x = x0 + j * (width + 9) // 5
-        rounded(canvas, (x, y + 113, x + 9, y + 122), 3, color)
+        arcade.panel(canvas, (x, y + 113, x + 9, y + 122), 3, color)
         label(canvas, (x + 14, y + 101, x + (width + 9) // 5 - 4, y + 136),
               f"{name} {val if val is not None else '—'}", 19, INK, fit=True)
 
@@ -250,7 +249,7 @@ def render_song_image(song, jacket):
     if tags:
         canvas.paste(tags, (0, top.height))
     for chart, left, lines, height in layouts:
-        rounded(canvas, (19, y, 941, y + height + 77), 17, PAPER, LINE)
+        arcade.panel(canvas, (19, y, 941, y + height + 77), 17, PAPER, LINE)
         _difficulty(canvas, 32, y + 26, chart["difficulty"])
         _level(canvas, 296, y + 5, chart)
         _added(canvas, y, song, chart)
@@ -261,7 +260,7 @@ def render_song_image(song, jacket):
                   line, 25, INK, "right", fit=True)
         _notes(canvas, y + height - 72, chart)
         y += height + 87
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 def render_jp_song(song, jacket, charts, state, first_release, cutoff, logo):
@@ -278,7 +277,7 @@ def render_jp_song(song, jacket, charts, state, first_release, cutoff, logo):
     y = top.height
     for chart in charts:
         difficulty = chart["difficulty"]
-        rounded(canvas, (19, y, 941, y + 111), 16, PAPER, LINE)
+        arcade.panel(canvas, (19, y, 941, y + 111), 16, PAPER, LINE)
         _difficulty(canvas, 34, y + 22, difficulty)
         _level(canvas, 302, y + 1, chart)
         info = [f"WE ID {chart['song_id']}"] if difficulty == 5 else []
@@ -291,7 +290,7 @@ def render_jp_song(song, jacket, charts, state, first_release, cutoff, logo):
         label(canvas, (425, y + (54 if info else 25), 911, y + (94 if info else 86)),
               f"谱师  {chart['note_designer'] or '—'}", 24, MUTED, fit=True)
         y += 120
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 def _op(actual, maximum, *, detail=False):
@@ -324,7 +323,7 @@ def render_song_scores(song, jacket, player, images, rows, song_op, maxima):
     y = 162 + banner.height
     if song_op is not None:
         actual, maximum = song_op
-        rounded(canvas, (19, y, 941, y + 68), 13, PAPER, LINE)
+        arcade.panel(canvas, (19, y, 941, y + 68), 13, PAPER, LINE)
         label(canvas, (35, y, 183, y + 66), "曲目 OP", 27, INK)
         label(canvas, (184, y, 511, y + 66), _op(actual, maximum), 27, INK, fit=True)
         if actual is not None:
@@ -333,11 +332,11 @@ def render_song_scores(song, jacket, player, images, rows, song_op, maxima):
     if tags:
         canvas.paste(tags, (0, y))
     if not rows:
-        rounded(canvas, (19, start, 941, start + 180), 17, PAPER, LINE)
+        arcade.panel(canvas, (19, start, 941, start + 180), 17, PAPER, LINE)
         label(canvas, (32, start, 927, start + 180), "所选难度暂无成绩", 33, MUTED, "center")
     for i, row in enumerate(rows):
         y = start + i * 202
-        rounded(canvas, (19, y, 941, y + 191), 17, PAPER, LINE)
+        arcade.panel(canvas, (19, y, 941, y + 191), 17, PAPER, LINE)
         y += 6
         index, charts = row["level_index"], row["charts"]
         compact_difficulty(canvas, 32, y, index, charts[0] if len(charts) == 1 else None)
@@ -347,7 +346,7 @@ def render_song_scores(song, jacket, player, images, rows, song_op, maxima):
         score_digits(canvas, (34, y + 81, 430, y + 135), row["score"])
         badges = (("rank", row.get("rank")), ("clear", row.get("clear")), ("combo", row.get("full_combo")))
         if any(value for _, value in badges):
-            rounded(canvas, (483, y + 66, 924, y + 126), 13, "#eff5f6")
+            arcade.panel(canvas, (483, y + 66, 924, y + 126), 13, "#eff5f6")
             for col, (kind, value) in enumerate(badges):
                 left = 491 + 142 * col
                 badge(canvas, (left, y + 77, left + 136, y + 115), kind, value)
@@ -356,13 +355,13 @@ def render_song_scores(song, jacket, player, images, rows, song_op, maxima):
         if row["standard_rating_applicable"]:
             rating = row.get("rating")
             rating = f"{rating:.2f}" if rating is not None else "—"
-            rounded(canvas, (32, y + 142, 264, y + 178), 7, "#eef0f8")
+            arcade.panel(canvas, (32, y + 142, 264, y + 178), 7, "#eef0f8")
             label(canvas, (42, y + 142, 255, y + 178), f"Rating   {rating}", 23, INK, "center", fit=True)
         if row["standard_op_applicable"]:
             box = (278, y + 142, 920, y + 178)
-            rounded(canvas, box, 7, "#e8f4f1")
+            arcade.panel(canvas, box, 7, "#e8f4f1")
             maximum = maxima.get((row["id"], index))
             op = row.get("over_power")
             actual = Decimal(str(op)) if op is not None else None
             label(canvas, box, f"OP   {_op(actual, maximum, detail=True)}", 23, INK, "center", fit=True)
-    return png(canvas)
+    return png(arcade.border(canvas))

@@ -1,6 +1,7 @@
 from nonebot.adapters.onebot.v11 import Bot
 from .services.chat_cards import INK, LINE, MUTED, PAPER, TEAL, frame, lines
-from .services.image_components import label, png, rounded, wrap
+from .services import arcade
+from .services.image_components import label, png, wrap
 
 from nonebot import on_command
 from nonebot.adapters import Event
@@ -79,7 +80,7 @@ def draw_help():
     canvas = frame("中二帮助", y + sum(height + 12 for _, _, height in sections) + 46, width=760)
     for name, commands, height in sections:
         admin = "SUPERUSER" in name
-        rounded(canvas, (14, y, 746, y + height), 14, PAPER, LINE)
+        arcade.panel(canvas, (14, y, 746, y + height), 14, PAPER, LINE)
         label(canvas, (28, y + 5, 732, y + 47), name, 31, "#915321" if admin else TEAL)
         top = y + 48
         for cmd, desc in commands:
@@ -87,7 +88,7 @@ def draw_help():
             top = lines(canvas, desc, 28, top, 732, 24, 32, MUTED) + 10
         y += height + 12
     label(canvas, (26, y, 734, y + 40), "/chuhelp 文字  ·  完整文字版     /help  ·  总帮助", 23, MUTED)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 @chuhelp_cmd.handle()

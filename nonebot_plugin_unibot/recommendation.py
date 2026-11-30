@@ -8,7 +8,8 @@ from nonebot import on_regex
 from nonebot.adapters.onebot.v11 import Bot, MessageEvent
 
 from .services.chat_cards import INK, LINE, MUTED, PAPER, TEAL, artwork, frame
-from .services.image_components import BADGES, badge, label, measure, png, rounded, score_digits, wrap
+from .services import arcade
+from .services.image_components import BADGES, badge, label, measure, png, score_digits, wrap
 from .services.job_store import async_render, check_render_cancelled
 from .services.rating import current_version
 from .services.recommendation import MODES, RANK_TARGETS, parse_filter, select
@@ -121,7 +122,7 @@ def render_recommendation_image(picks, jackets, stopped=None):
     y = 83
     for mode, candidate, title, size, step, head, statuses, panel, height in cards:
         check_render_cancelled(stopped)
-        rounded(canvas, (20, y, 780, y + height), 16, PAPER, LINE)
+        arcade.panel(canvas, (20, y, 780, y + height), 16, PAPER, LINE)
         artwork(canvas, jackets.get(candidate.song.id), (36, y + 17, 176, y + 157))
         label(canvas, (193, y + 10, 745, y + 43), MODES[mode], 24, TEAL)
         top = y + 43
@@ -131,7 +132,7 @@ def render_recommendation_image(picks, jackets, stopped=None):
         compact_difficulty(canvas, 193, top, candidate.chart.difficulty, candidate.chart.attributes)
 
         top = y + head
-        rounded(canvas, (36, top, 764, top + panel), 10, "#eff6f6")
+        arcade.panel(canvas, (36, top, 764, top + panel), 10, "#eff6f6")
         _draw_current(canvas, top, candidate.record, statuses)
         if mode == "op":
             for x, caption, value in (
@@ -154,7 +155,7 @@ def render_recommendation_image(picks, jackets, stopped=None):
     if show_op_note:
         label(canvas, (28, y - 4, 772, y + 30), "同曲取最高 OP · 理论空间是上界，实绩以落雪为准", 22, MUTED)
     check_render_cancelled(stopped)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 async def recommend_chart(snapshot, catalog, mode, level, scope):

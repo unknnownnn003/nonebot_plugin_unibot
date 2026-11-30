@@ -19,7 +19,8 @@ from .songlist_update import SONGLIST_LOCK
 from .services.paths import SONGLIST_PATH as _SONGLIST_PATH
 from .services.resources import jacket_image as download_jacket
 from .services.chat_cards import INK, LINE, MUTED, PAPER, TEAL, artwork, frame, lines
-from .services.image_components import label, png, rounded, wrap
+from .services import arcade
+from .services.image_components import label, png, wrap
 from .services.song_images import render_song_image
 
 SONGLIST_PATH = str(_SONGLIST_PATH)
@@ -259,7 +260,7 @@ def render_song_candidates_image(query: str, matches: List[Dict[str, Any]],
     canvas = frame("歌曲候选", y + 44 + sum(row[-1] + 8 for row in rows))
     lines(canvas, summary, 28, 78, 772, 25, 35, MUTED)
     for index, (titles, details, size, height) in enumerate(rows):
-        rounded(canvas, (20, y, 780, y + height), 14, PAPER, LINE)
+        arcade.panel(canvas, (20, y, 780, y + height), 14, PAPER, LINE)
         artwork(canvas, jacket_imgs[index] if index < len(jacket_imgs) else None,
                 (32, y + 10, 120, y + 98))
         top = y + (height - 40 * len(titles) - 32 * len(details)) // 2
@@ -267,7 +268,7 @@ def render_song_candidates_image(query: str, matches: List[Dict[str, Any]],
         lines(canvas, details, 139, top, 760, 23, 32, TEAL)
         y += height + 8
     label(canvas, (28, y, 772, y + 38), "按 ID 查询  ·  翻页请加 --page 页码", 22, MUTED)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 async def download_match_jacket(match: Dict[str, Any]) -> Optional[Image.Image]:

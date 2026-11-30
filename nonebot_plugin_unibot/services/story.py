@@ -57,7 +57,8 @@ async def _render(bot, name, markdown, checkpoint):
         await checkpoint(f"rendering_story:{index + 1}/{len(chunks)}")
         header = f"\n# {name}\n\n"
         base_style = """<style>
-.markdown-body { background: #fbfaf5 !important; color: #253849 !important;
+.markdown-body { background: #fff7e1 !important; border: 12px solid #253447;
+   border-top: 8px solid #ecc04a; color: #253849 !important;
  padding: 32px 40px !important; font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
  font-size: 22px; line-height: 1.75; overflow-wrap: anywhere; }
 .markdown-body h1, .markdown-body h2 { color: #245850; line-height: 1.35; }

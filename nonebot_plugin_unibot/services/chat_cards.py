@@ -1,12 +1,13 @@
 """Shared frames for command and game cards."""
 from PIL import Image
+from . import arcade
 from .image_components import brand, contain, label, rounded
 from .song_images import BG, INK, LINE, MUTED, PAPER, TEAL
 
 
 def frame(title, height, width=800):
     canvas = Image.new("RGB", (width, height), BG)
-    rounded(canvas, (0, 0, width, 7), 0, TEAL)
+    arcade.header(canvas, 78)
     label(canvas, (28, 15, width - 200, 76), title, 36, INK)
     brand(canvas, width - 170, 22, INK)
     return canvas

@@ -7,7 +7,7 @@ from itertools import groupby
 
 from PIL import Image, ImageColor, ImageDraw, ImageOps
 
-from . import resources
+from . import arcade, resources
 from .chart_progress import ChartProgress, summarize
 from .image_components import brand, contain, cover, label, playerbar, png, rounded, score_digits
 from .job_store import check_render_cancelled
@@ -28,12 +28,12 @@ DIFFICULTY = {3: ("MAS", "#863dc0"), 4: ("ULT", "#292439")}
 LOW_RANKS = ((800000, "BBB"), (700000, "BB"), (600000, "B"), (500000, "C"), (0, "D"))
 
 WIDTH, COLS = 1440, 10
-CARD_WIDTH, CARD_GAP, STRIDE = 132, 8, 207
-HEADER, GROUP_HEIGHT, FOOTER = 430, 139, 56
+CARD_WIDTH, CARD_GAP, STRIDE = 132, 8, 185
+HEADER, GROUP_HEIGHT, FOOTER = 430, 139, 94
 # Allow 500 cards at full scale while bounding the height of fragmented groups.
 PAGE_CARDS, MAX_HEIGHT = 500, 12500
 # Keep base64-encoded images within the presentation store's 16 MiB limit.
-MAX_PNG_BYTES = 11 * 1024 * 1024
+MAX_IMAGE_BYTES = 11 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def paginate(rows, *, grouped):
         stats = summarize(bucket)
         offset = 0
         while offset < len(bucket):
-            available_rows = (MAX_HEIGHT - height - GROUP_HEIGHT) // STRIDE
+            available_rows = (MAX_HEIGHT - 2 * arcade.MARGIN - height - GROUP_HEIGHT) // STRIDE
             take = min(len(bucket) - offset, PAGE_CARDS - count, available_rows * COLS)
             if take <= 0:
                 pages.append(groups)
@@ -103,7 +103,7 @@ def pill(canvas, box, key, value=None, size=20):
         rounded(mask, (0, 0, mask.width - 1, mask.height - 1), radius, 255)
         canvas.paste(rainbow(*mask.size), (left, top), mask)
     else:
-        rounded(canvas, box, radius, bg)
+        arcade.panel(canvas, box, radius, bg)
     label(canvas, (left + 4, top, right - 4, bottom), key if value is None else f"{key} {value}",
           size, ink, "center", fit=True)
 
@@ -131,10 +131,10 @@ def achievement_track(canvas, box, stats):
 
 def op_track(canvas, box, value):
     x, y, right, bottom = box
-    rounded(canvas, box, 3, "#d9e8e9")
+    arcade.panel(canvas, box, 3, "#d9e8e9")
     end = x + round((right - x) * min(100, max(0, value or 0)) / 100)
     if end > x:
-        rounded(canvas, (x, y, end, bottom), 3, TEAL)
+        arcade.panel(canvas, (x, y, end, bottom), 3, TEAL)
 
 
 def tally(canvas, x, y, right, stats, *, profile=False):
@@ -164,10 +164,7 @@ def portrait_asset(images):
 
 def draw_player_info(player, images, official, summary, levels):
     canvas = Image.new("RGB", (840, 1740), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, 840, 307), fill="#fff7dc")
-    draw.polygon(((487, 0), (840, 0), (840, 307), (319, 307)), fill="#e6f4f5")
-    draw.polygon(((722, 0), (840, 0), (840, 307), (554, 307)), fill="#f4e8f6")
+    arcade.header(canvas, 307)
     brand(canvas, 672, 12, INK)
     label(canvas, (32, 9, 438, 60), "个人资料", 45, INK)
     contain(canvas, playerbar(player, images), (25, 67, 507, 293))
@@ -177,7 +174,7 @@ def draw_player_info(player, images, official, summary, levels):
             contain(canvas, portrait, (505, 58, 826, 293), trim=True)
 
     y = 320
-    rounded(canvas, (16, y, 824, y + 136), 18, PAPER, LINE)
+    arcade.panel(canvas, (16, y, 824, y + 136), 18, PAPER, LINE)
     label(canvas, (30, y + 10, 128, y + 62), "总 OP", 30, INK)
     actual, maximum = official["total_op"], official["estimated_catalog_ceiling"]
     value = fmt(actual) if maximum is None else op_pair(actual, maximum)
@@ -194,8 +191,8 @@ def draw_player_info(player, images, official, summary, levels):
     label(canvas, (29, 466, 812, 521), "MASTER / ULTIMA OP", 40, INK)
     for index, (level, stats) in enumerate(levels.items()):
         y = 533 + index * 99
-        rounded(canvas, (16, y, 824, y + 94), 18, PAPER, LINE)
-        rounded(canvas, (29, y + 11, 116, y + 83), 15, "#eaf0fb")
+        arcade.panel(canvas, (16, y, 824, y + 94), 18, PAPER, LINE)
+        arcade.panel(canvas, (29, y + 11, 116, y + 83), 15, "#eaf0fb")
         label(canvas, (29, y + 11, 116, y + 83), level, 34, INK, "center")
         if stats is None:
             label(canvas, (139, y + 2, 642, y + 92), "—", 29, MUTED)
@@ -206,7 +203,7 @@ def draw_player_info(player, images, official, summary, levels):
         op_track(canvas, (139, y + 35, 799, y + 39), stats["op_percent"])
         achievement_track(canvas, (139, y + 43, 799, y + 59), stats)
         tally(canvas, 139, y + 63, 801, stats, profile=True)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 @lru_cache(maxsize=1)
@@ -226,13 +223,13 @@ def card(canvas, x, y, row, marked):
     if score is not None:
         band = "SSS+" if score >= 1009000 else "SSS" if score >= 1007500 else ""
     bg, outline = (("#e0e8eb", "#bdcbd0") if score is None else RANK_BG.get(band, (PAPER, LINE)))
-    rounded(canvas, (x, y, x + CARD_WIDTH - 1, y + STRIDE - 8), 10, bg, outline)
+    arcade.panel(canvas, (x, y, x + CARD_WIDTH - 1, y + STRIDE - 8), 10, bg, outline)
     cx, cy = x + 5, y + 5
     side = CARD_WIDTH - 10
     right, bottom = cx + side, cy + side
     jacket = resources.local_jacket(row.chart.jacket_id)
     if jacket is None:
-        rounded(canvas, (cx, cy, right, bottom), 8, "#d5e1e6")
+        arcade.panel(canvas, (cx, cy, right, bottom), 8, "#d5e1e6")
         label(canvas, (cx, cy + 27, right, bottom - 15), "缺曲绘", 18, MUTED, "center")
     else:
         with jacket:
@@ -242,26 +239,25 @@ def card(canvas, x, y, row, marked):
                                Image.new("RGB", tile.size, "#cad6d8"), .45)
         canvas.paste(tile, (cx, cy), jacket_mask())
     diff, color = DIFFICULTY[row.chart.difficulty]
-    rounded(canvas, (cx + 3, cy + 3, cx + 49, cy + 26), 7, color)
+    arcade.panel(canvas, (cx + 3, cy + 3, cx + 49, cy + 26), 7, color)
     label(canvas, (cx + 4, cy + 3, cx + 48, cy + 26), diff, 16, PAPER, "center")
     if marked:
-        rounded(canvas, (right - 51, cy, right, cy + 22), 5, "#963547")
+        arcade.panel(canvas, (right - 51, cy, right, cy + 22), 5, "#963547")
         label(canvas, (right - 50, cy, right, cy + 22), "EXP↑", 16, PAPER, "center", fit=True)
     if row.tier:
         pill(canvas, (right - 44, bottom - 22, right, bottom), ACHIEVEMENTS[row.tier - 1][0], size=16)
-    label(canvas, (cx, bottom + 2, right, bottom + 24), row.song.attributes["title"], 18, INK)
     if score is None:
-        label(canvas, (cx, bottom + 24, right, bottom + 51), "未游玩", 18, MUTED)
+        label(canvas, (cx, bottom + 2, right, bottom + 29), "未游玩", 18, MUTED)
     else:
-        score_digits(canvas, (cx, bottom + 25, right, bottom + 50), score)
+        score_digits(canvas, (cx, bottom + 3, right, bottom + 28), score)
         rank = rank_to_display(record.get("rank"))
         if not rank:
             rank = score_to_rank(score) if score >= 900000 else next(
                 name for cutoff, name in LOW_RANKS if score >= cutoff)
         box = (cx, bottom - 23, cx + 56, bottom)
-        rounded(canvas, box, 6, BADGES[band][0] if band else "#425d72")
+        arcade.panel(canvas, box, 6, BADGES[band][0] if band else "#425d72")
         label(canvas, box, rank, 21, "#573400" if band else PAPER, "center", fit=True)
-    label(canvas, (cx, bottom + 51, right, y + STRIDE - 10),
+    label(canvas, (cx, bottom + 29, right, y + STRIDE - 10),
           f"OP {row.op:.2f} / {row.maximum:.2f}", 14, MUTED, fit=True)
 
 
@@ -269,12 +265,10 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
     matrices = [[group.rows[i:i + COLS] for i in range(0, len(group.rows), COLS)] for group in groups]
     height = HEADER + sum(GROUP_HEIGHT + len(matrix) * STRIDE for matrix in matrices) + FOOTER
     count = sum(len(group.rows) for group in groups)
-    if count > PAGE_CARDS or height > MAX_HEIGHT:
+    if count > PAGE_CARDS or height + 2 * arcade.MARGIN > MAX_HEIGHT:
         raise ValueError("Oversized chulist page")
     canvas = Image.new("RGB", (WIDTH, height), BG)
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, WIDTH, 237), fill="#fff7de")
-    draw.polygon(((820, 0), (WIDTH, 0), (WIDTH, 237), (695, 237)), fill="#e2f2ee")
+    arcade.header(canvas, 237)
     contain(canvas, playerbar(player, images), (16, 4, 664, 233))
     portrait, bounds = portrait_asset(images)
     if portrait is not None:
@@ -293,7 +287,7 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
     label(canvas, (701, 53, 1050, 129), "谱面进度", 59, INK)
     label(canvas, (704, 136, 978 if portrait is not None else 1394, 221), query, 50, TEAL, fit=True)
 
-    rounded(canvas, (19, 251, 1421, 411), 21, PAPER, LINE)
+    arcade.panel(canvas, (19, 251, 1421, 411), 21, PAPER, LINE)
     label(canvas, (39, 263, 660, 309), f"OP   {op_pair(stats['total_op'], stats['theoretical_op'])}",
           39, INK, fit=True)
     label(canvas, (663, 266, 830, 307), percent(stats["op_percent"]), 36, TEAL, "right", fit=True)
@@ -306,8 +300,8 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
     y = HEADER
     for group, matrix in zip(groups, matrices):
         stats = group.stats
-        rounded(canvas, (19, y, 1421, y + 115), 16, PAPER, LINE)
-        rounded(canvas, (29, y + 10, 150, y + 70), 13, "#eadff3")
+        arcade.panel(canvas, (19, y, 1421, y + 115), 16, PAPER, LINE)
+        arcade.panel(canvas, (29, y + 10, 150, y + 70), 13, "#eadff3")
         value = "全部" if group.constant is None else format(group.constant, "f")
         if group.constant is not None and group.constant == group.constant.to_integral_value():
             value = f"{group.constant:.1f}"
@@ -330,10 +324,17 @@ def draw_chulist_image(player, images, query, stats, groups, page, page_count, m
           f"第 {page} / {page_count} 页     本页 {count} 张     共匹配 {total} 张",
           26, MUTED, "right", fit=True)
     check_render_cancelled(stopped)
+    label(canvas, (26, y + 45, WIDTH - 26, y + 88),
+          "筛选谱面 OP 合计，非游戏内按曲最高的玩家总 OP", 23, MUTED, "right", fit=True)
+    canvas = arcade.border(canvas)
     content = png(canvas)
     check_render_cancelled(stopped)
-    if len(content) <= MAX_PNG_BYTES:
+    if len(content) <= MAX_IMAGE_BYTES:
         return content
-    with BytesIO() as buffer:
-        canvas.save(buffer, format="JPEG", quality=92)
-        return buffer.getvalue()
+    for quality in (92, 85, 75):
+        with BytesIO() as buffer:
+            canvas.save(buffer, format="JPEG", quality=quality)
+            check_render_cancelled(stopped)
+            if buffer.tell() <= MAX_IMAGE_BYTES:
+                return buffer.getvalue()
+    raise ValueError("Oversized chulist media")

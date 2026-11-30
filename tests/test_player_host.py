@@ -35,7 +35,7 @@ from nonebot_plugin_unibot.services import image_components,oauth_runtime,paths,
 from nonebot_plugin_unibot.services.oauth import OAuthService,Settings
 from nonebot_plugin_unibot.services.oauth_store import OAuthStore
 from nonebot_plugin_unibot.services.song_model import Catalog
-from nonebot_plugin_unibot.services import chart_progress as cp, progress_images as pi
+from nonebot_plugin_unibot.services import arcade, chart_progress as cp, progress_images as pi
 from nonebot.adapters.onebot.v11 import Bot,MessageSegment
 from nonebot_plugin_unibot.services.presentation_store import scope
 catalog=fixture();catalog['rating_version']=24000
@@ -223,38 +223,37 @@ def check_image_polish():
                                                  [row], None, {})
         assert not any("ID 8001" in str(call.args[2]) for call in labels.call_args_list)
     with Image.open(BytesIO(content)) as rendered:
-        assert rendered.getpixel((815, 20)) == ImageColor.getrgb("#56829a")
-        assert rendered.getpixel((815, 145)) == ImageColor.getrgb(portrait_color)
+        assert rendered.getpixel((815 + arcade.MARGIN, 20 + arcade.MARGIN)) == ImageColor.getrgb("#56829a")
+        assert rendered.getpixel((815 + arcade.MARGIN, 145 + arcade.MARGIN)) == ImageColor.getrgb(portrait_color)
     for missing in (None, avatar):
         content = song_images.render_song_scores(song, None, {}, dict(character=avatar, portrait=missing),
                                                  [row], None, {})
         with Image.open(BytesIO(content)) as rendered:
-            assert rendered.getpixel((815, 145)) == ImageColor.getrgb(avatar_color)
+            assert rendered.getpixel((815 + arcade.MARGIN, 145 + arcade.MARGIN)) == ImageColor.getrgb(avatar_color)
 
     rows = cp.master_ultima(cp.eligible_charts(Catalog(catalog), []))
     stats = cp.summarize(rows)
     with patch.object(pi, 'label', wraps=pi.label) as labels, patch.object(pi, 'op_track') as track:
         pi.draw_chulist_image({}, {}, "14+", stats, pi.paginate(rows, grouped=True)[0], 1, 1, set())
         track.assert_not_called()
-        assert not any(str(call.args[2]).startswith(("这里逐", "筛选谱面 OP 合计"))
-                       for call in labels.call_args_list)
+        assert sum(str(call.args[2]).startswith("筛选谱面 OP 合计")
+                   for call in labels.call_args_list) == 1
     title = "比卡片宽很多的曲名\nLong song title"
     long_title_catalog = Catalog(dict(songs=[dict(id=1, title=title, difficulties=[
         dict(difficulty=3, level='14+', level_value=14.9)])]))
     row = cp.eligible_charts(long_title_catalog, [])[0]
-    with Image.new("RGB", (pi.CARD_WIDTH, pi.STRIDE)) as canvas:
+    with Image.new("RGB", (pi.CARD_WIDTH, pi.STRIDE)) as canvas, patch.object(pi, "label", wraps=pi.label) as labels:
         pi.card(canvas, 0, 0, row, False)
-        with canvas.crop((5, pi.CARD_WIDTH - 3, pi.CARD_WIDTH - 5, pi.CARD_WIDTH + 19)) as rendered:
-            with Image.new("RGB", rendered.size, rendered.getpixel((0, 0))) as expected:
-                pi.label(expected, (0, 0, expected.width, expected.height), "比卡片宽很...", 18, pi.INK)
-                assert rendered.tobytes() == expected.tobytes()
+        texts = [call.args[2] for call in labels.call_args_list]
+        assert "未游玩" in texts and any(text.startswith("OP ") for text in texts)
+        assert not any("曲名" in text or "比卡片宽" in text for text in texts)
     official, summary, levels = cp.profile_progress({"over_power": 100}, rows)
     with patch.object(pi, 'label', wraps=pi.label) as labels, patch.object(pi, 'brand', wraps=pi.brand) as brand:
         content = pi.draw_player_info({}, {}, official, summary, levels)
         assert brand.call_args.args[1] > 420
         assert not any(call.args[2] == "上限为估算" for call in labels.call_args_list)
     with Image.open(BytesIO(content)) as rendered:
-        assert rendered.size == (840, 1740)
+        assert rendered.size == (840 + 2 * arcade.MARGIN, 1740 + 2 * arcade.MARGIN)
 
 
 
@@ -284,7 +283,7 @@ def check_recommendation_image():
     assert level_y == title_labels[-1].args[1][3]
     score_box = next(call.args[1] for call in labels.call_args_list if call.args[2] == "当前成绩")
     with Image.open(BytesIO(content)) as rendered:
-        assert rendered.format == "PNG" and rendered.width == 800
+        assert rendered.format == "PNG" and rendered.width == 800 + 2 * arcade.MARGIN
         assert level_y + 73 < score_box[1] < rendered.height
     for points, objective in ((1_000_000, "SS"), (1_005_000, "SS+"),
                               (1_007_500, "SSS"), (1_009_000, "SSS+"),
@@ -387,7 +386,7 @@ async def run():
              patch.object(b, 'label', wraps=b.label) as labels:
             b.draw_legacy_rating_image(sample, [sample_item], {}, {}, summary)
         title_calls = [call for call in labels.call_args_list if call.args[2] == long_title]
-        assert len(title_calls) == 1 and title_calls[0].kwargs['fit'] is False
+        assert not title_calls and sample_item['song_name'] == long_title
         rating_calls = [call.args for call in digits.call_args_list if call.args[0] == 'player-rating']
         assert rating_calls[0] == ('player-rating', image_components.rating_frame(17), '16.10')
         assert rating_calls[1:3] == [('player-rating', 10, '16.1000')] * 2

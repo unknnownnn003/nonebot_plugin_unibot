@@ -8,7 +8,8 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .services.chat_cards import INK, LINE, MUTED, PAPER, TEAL, artwork, frame, lines
-from .services.image_components import label, png, rounded, wrap
+from .services import arcade
+from .services.image_components import label, png, wrap
 from .services.job_store import async_call
 from PIL import Image, ImageDraw
 from nonebot import get_bot, on_command, on_regex
@@ -219,7 +220,7 @@ def make_game_result_image(
     details = wrap(result, 26, 712)
     height = 574 + len(title) * 44 + len(details) * 36
     canvas = frame("曲绘猜曲", height)
-    rounded(canvas, (20, 82, 780, height - 20), 16, PAPER, LINE)
+    arcade.panel(canvas, (20, 82, 780, height - 20), 16, PAPER, LINE)
     label(canvas, (42, 94, 420, 144), status, 33, color)
     summary = DIFFICULTY_CONFIG[difficulty]["name"]
     label(canvas, (430, 146, 756, 180), summary, 24, MUTED, "right")
@@ -229,15 +230,15 @@ def make_game_result_image(
     label(canvas, (44, 489, 756, 521), "正确答案", 24, color)
     y = lines(canvas, title, 44, 522, 756, 34, 44, INK)
     lines(canvas, details, 44, y + 9, 756, 26, 36, MUTED)
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 def make_clue_image(picture, heading):
     canvas = frame("曲绘猜曲", 506)
-    rounded(canvas, (20, 82, 780, 486), 16, PAPER, LINE)
+    arcade.panel(canvas, (20, 82, 780, 486), 16, PAPER, LINE)
     label(canvas, (42, 94, 756, 139), heading, 29, TEAL)
     artwork(canvas, picture, (238, 146, 562, 470))
-    return png(canvas)
+    return png(arcade.border(canvas))
 
 
 def partial_title(title: str, step: int) -> str:
