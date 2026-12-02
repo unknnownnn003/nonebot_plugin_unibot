@@ -186,6 +186,13 @@ def _level(canvas, x, y, chart, *, compact=False):
     contain(canvas, board, box)
 
 
+def chart_difficulty(canvas, x, y, chart, *, difficulty_strip=None):
+    """Draw the shared LEVEL plate beside the selected difficulty strip."""
+    if not contain(canvas, difficulty_strip, (x + 5, y + 21, x + 253, y + 87)):
+        _difficulty(canvas, x, y + 21, chart["difficulty"])
+    _level(canvas, x + 264, y, chart)
+
+
 def compact_difficulty(canvas, x, y, index, chart=None):
     _difficulty(canvas, x, y + 14, index, compact=True)
     if chart is not None:
@@ -250,8 +257,7 @@ def render_song_image(song, jacket):
         canvas.paste(tags, (0, top.height))
     for chart, left, lines, height in layouts:
         arcade.panel(canvas, (19, y, 941, y + height + 77), 17, PAPER, LINE)
-        _difficulty(canvas, 32, y + 26, chart["difficulty"])
-        _level(canvas, 296, y + 5, chart)
+        chart_difficulty(canvas, 32, y + 5, chart)
         _added(canvas, y, song, chart)
         designer_height = height - 32 if chart["difficulty"] == 5 else height
         name_y = y + (designer_height - len(lines) * 34) // 2

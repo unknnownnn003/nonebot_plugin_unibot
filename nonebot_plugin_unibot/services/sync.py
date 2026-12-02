@@ -133,9 +133,9 @@ async def _notify(job):
             return {"deferred": True}
         # LLM notices may wait in another plugin's queue. Do not hand a future
         # notification an irreversible copy of personal data to render later.
-        from .player_data import PLAYER_CAPABILITIES
+        from .player_data import job_has_personal_data
         from dataclasses import replace
-        if job.capability_id in PLAYER_CAPABILITIES:
+        if job_has_personal_data(job):
             public = outcome(job.result.get("code", "OK"), "玩家查询任务已结束；原查询结果通过 UniBot 发送，本通知不包含个人资料。", status=job.result.get("status", "ok"),
                              data={key: job.result.get("data", {}).get(key) for key in ("artifact_delivery", "media_cached")})
             job = replace(job, result=public)
@@ -262,7 +262,7 @@ async def private_job_allowed(job, depth=0):
 
 async def public_jobs(jobs):
     """Gather metadata first, then release one owner's results at a final gate."""
-    from .player_data import PLAYER_CAPABILITIES, RETIRED, get_reader, player_policy_allowed
+    from .player_data import RETIRED, get_reader, job_has_personal_data, player_policy_allowed
     from .oauth import OAuthError
     resolved, rows = [], []
     for job in jobs:
@@ -287,13 +287,13 @@ async def public_jobs(jobs):
     # No await is permitted after the final credential read and policy checks.
     owners = {(j.bot_id, j.actor_id) for j in jobs}
     binding = None
-    if len(owners) == 1 and any(j and j.capability_id in PLAYER_CAPABILITIES for j in resolved):
+    if len(owners) == 1 and any(j and job_has_personal_data(j) for j in resolved):
         try:
             binding = await get_reader().oauth.current_binding(*next(iter(owners)))
         except OAuthError:
             pass
     for job, source, row in zip(jobs, resolved, rows):
-        private = source and source.capability_id in PLAYER_CAPABILITIES
+        private = source and job_has_personal_data(source)
         allowed = source is not None and source.capability_id not in RETIRED
         if private:
             allowed = bool(binding and source.payload.get("oauth_binding") == binding and player_policy_allowed(source))

@@ -9,7 +9,7 @@ from .services import group_policy
 _job_notifier = None
 
 API_VERSION = 1
-CAPABILITY_VERSION = "4.6.0"
+CAPABILITY_VERSION = "4.7.0"
 
 
 class SearchArgs(BaseModel):
@@ -49,6 +49,11 @@ class GameStartArgs(BaseModel):
 class GameGuessArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     query: str = Field(min_length=1, max_length=120)
+
+
+class CourseArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    course: Literal["I", "II", "III", "IV", "V", "infinity"]
 
 
 class RecommendArgs(BaseModel):
@@ -114,6 +119,11 @@ def _describe_capabilities():
                  parameters=EmptyArgs.model_json_schema(), effect="none", long_task=True, keywords=["随机剧情", "随便一篇故事"]),
             dict(id="game.status", name="nb_unibot_game_status", description="查询当前群猜曲游戏状态，不泄露答案或图片本地路径。",
                  parameters=EmptyArgs.model_json_schema(), effect="none", keywords=["猜曲", "猜歌", "游戏状态"]),
+            dict(id="game.random_course", name="nb_unibot_random_course",
+                 description="按当前国服 X-VERSE-X Random 规则随机三曲，按歌曲ID与难度匹配本人 OAuth 历史成绩并生成过段预测图；未授权仍可随机。",
+                 parameters=CourseArgs.model_json_schema(), effect="none", long_task=True,
+                 keywords=["随机段位", "随机一段", "随机二段", "随机三段", "随机四段", "随机五段",
+                           "随机1段", "随机2段", "随机3段", "随机4段", "随机5段", "随机无限", "随机∞", "CLASS RANDOM"]),
             dict(id="game.hint", name="nb_unibot_game_hint", description="为当前群猜曲游戏消耗一次提示并返回原提示结果；需要确认。",
                  parameters=EmptyArgs.model_json_schema(), effect="write", keywords=["猜曲提示", "提示"]),
             dict(id="game.give_up", name="nb_unibot_game_give_up", description="结束当前群猜曲游戏并公布答案；需要确认。",
@@ -161,7 +171,7 @@ async def prepare_capability(name, arguments, context):
         return outcome("ALREADY_HANDLED", "原命令已接管这条消息，不再创建重复操作预览。", status="unknown")
     if name in RETIRED:
         return retired()
-    models = {"game.start": GameStartArgs, "game.guess": GameGuessArgs,
+    models = {"game.start": GameStartArgs, "game.guess": GameGuessArgs, "game.random_course": CourseArgs,
               "game.hint": EmptyArgs, "game.give_up": EmptyArgs, "job.cancel": JobArgs, "job.replay": JobArgs}
     try:
         normalized = models[name].model_validate(arguments).model_dump() if name in models else dict(arguments)
@@ -279,6 +289,10 @@ async def invoke_capability(name, arguments, context):
             EmptyArgs.model_validate(arguments)
             from .services.game import status
             output = await status(event.group_id)
+        elif name == "game.random_course":
+            args = CourseArgs.model_validate(arguments)
+            from .services.media_jobs import submit
+            output = await submit(bot, event, name, args.model_dump())
         elif name == "game.hint":
             if not isinstance(event, GroupMessageEvent):
                 return outcome("GROUP_ONLY", "猜曲游戏只在群聊中可用。", status="denied")

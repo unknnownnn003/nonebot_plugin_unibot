@@ -158,6 +158,7 @@ class PlayerData:
         self.locks[owner] = (lock, count + 1)
         try:
             async with lock:
+                await check(expected)
                 try:
                     token, binding = await self.oauth.credential_lease(bot.self_id, event.user_id)
                 except OAuthError as error:
@@ -245,16 +246,36 @@ def get_reader():
 
 
 async def job_authorized(job):
-    if job.capability_id not in PLAYER_CAPABILITIES:
+    optional_personal = job.capability_id == "game.random_course"
+    if job.capability_id not in PLAYER_CAPABILITIES and not optional_personal:
         return True
+    if optional_personal:
+        if job.payload.get("personal_data_ready") is False:
+            # The live worker can prove it hasn't used scores. A reloaded row
+            # with a binding needs a durable anonymous result to allow replay.
+            return True
+        if not job_has_personal_data(job):
+            return player_policy_allowed(job)
     binding = job.payload.get("oauth_binding")
     if not binding:
-        return False
+        return optional_personal
     try:
         allowed = await get_reader().oauth.binding_matches(job.bot_id, job.actor_id, binding)
     except OAuthError:
         return False
     return allowed and player_policy_allowed(job)
+
+
+def job_has_personal_data(job):
+    if job.capability_id in PLAYER_CAPABILITIES:
+        return True
+    if job.capability_id != "game.random_course":
+        return False
+    result = getattr(job, "result", {})
+    result_status = result.get("data", {}).get("score_status") if isinstance(result, dict) else None
+    if result_status is not None:
+        return result_status == "ok"
+    return bool(job.payload.get("oauth_binding"))
 
 
 def player_policy_allowed(job):

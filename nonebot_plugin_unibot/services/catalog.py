@@ -40,7 +40,7 @@ def _describe(specs, context):
             code, hint = "PERMISSION_DENIED", "无法核验当前Bot和真实发起者。"
         elif group and not enabled(event, name):
             code, hint = "FEATURE_DISABLED", "本群对应功能已关闭。"
-        elif name.startswith("game.") and not group:
+        elif name.startswith("game.") and name != "game.random_course" and not group:
             code, hint = "GROUP_ONLY", "猜曲只在群聊中可用。"
         elif name in {"maintenance.refresh", "song.alias_delete"} and not native_superuser(bot, event):
             code, hint = "PERMISSION_DENIED", "此能力仅原SUPERUSER规则允许的用户可用。"

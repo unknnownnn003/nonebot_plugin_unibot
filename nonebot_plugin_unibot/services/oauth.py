@@ -290,5 +290,5 @@ class OAuthService:
     async def binding_matches(self, bot, qq, binding):
         return await async_call(self.store.binding_matches, owner_key(bot, qq), binding, self.settings.fingerprint)
 
-    async def current_binding(self, bot, qq):
-        return await async_call(self.store.current_binding, owner_key(bot, qq), self.settings.fingerprint)
+    async def current_binding(self, bot, qq, *, ensure_id=False):
+        return await async_call(self.store.current_binding, owner_key(bot, qq), self.settings.fingerprint, ensure_id)

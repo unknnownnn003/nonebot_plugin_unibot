@@ -4,11 +4,11 @@ from nonebot import get_plugin_config
 from nonebot.plugin import PluginMetadata
 
 from .config import Config
-from . import songlist_update, get_resource, user_bind, get_player_songlist, overpower_list_local, help, collection_update, song, recommendation, story, best_rating, chuguess, job_control
+from . import songlist_update, get_resource, user_bind, get_player_songlist, overpower_list_local, help, collection_update, song, recommendation, story, best_rating, chuguess, random_course, job_control
 
 __plugin_meta__ = PluginMetadata(
     name="nonebot-plugin-unibot",
-    description="CHUNITHM 查分、曲库、推荐、猜曲与剧情",
+    description="CHUNITHM 查分、曲库、随机段位、推荐、猜曲与剧情",
     usage="/chuhelp [文字|分类] 查看完整帮助；日志群 /设置面板 可批量维护资源。",
     config=Config,
 )
@@ -16,7 +16,7 @@ __plugin_meta__ = PluginMetadata(
 config = get_plugin_config(Config)
 
 # 导入其他模块并使用
-__all__ = ["songlist_update", "get_resource", "user_bind", "get_player_songlist", "overpower_list_local", "help", "collection_update", "song", "recommendation", "story", "best_rating", "chuguess", "job_control"]
+__all__ = ["songlist_update", "get_resource", "user_bind", "get_player_songlist", "overpower_list_local", "help", "collection_update", "song", "recommendation", "story", "best_rating", "chuguess", "random_course", "job_control"]
 
 
 # The business queue works without loading llmchat. No second score store exists.

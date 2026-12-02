@@ -4,6 +4,7 @@ UniBot 的图片采用 Native Arcade。保留 UniBot 标识、中文说明和查
 
 - B30、B50、旧框和日服历史榜使用固定五列。曲绘框按难度区分，成绩、状态和 Rating 都保留。chulist 固定十列，每页最多 500 张，并把外框计入高度限制。两类列表通过曲绘识别曲目，其他图保留曲名。
 - 查歌、个人资料和单曲成绩共用页头和信息面板。推荐、查歌候选、猜曲和帮助沿用各自的内容布局，共用页头和外框。剧情继续使用 HTML 渲染，用同色系边框和标题分隔线保留长文阅读宽度。
+- 随机段位采用选曲与结算双面板，三轨纵排。页头沿用 chulist 的官方玩家名片，版本 Logo 与 UniBot 各占独立位置。左侧难度条用随机段位专用高清底纹，LEVEL 沿用「是什么歌」的等级框、定数小数位与加号。右侧使用共享的最高分字形、评级、技能标、连击标及单曲 Rating。未绑定时只显示组曲，接口异常时在末尾显示一条状态。过段预测以游戏结果牌呈现。
 - 公共渲染代码用 Pillow。静态资源通过 image_components 和 resources 读取。缺少额外资源时，页头使用纯色底，榜单使用普通曲绘。
 
 ## 版本与运行资源
@@ -15,5 +16,13 @@ Native Arcade 的额外资源来自本轮国服版本样本对应的 X-VERSE 2.4
 | arcade/jacket-0.png 至 arcade/jacket-5.png | CHU_UI_Common_select_box_00.dds 上的六个难度窗，每个裁片 352 × 352 |
 | arcade/header.png | 同图集裁切 [908,1240,1288,1508]，与白色混合亮化 |
 | arcade/pattern.png | CHU_UI_Common_pattern_00.dds，96 × 96 原始纹理 |
+
+随机段位从 X-VERSE-X 2.45.00 A000 读取专用版本背景与大号段位徽章，其他部件沿用共享资源。玩家装备的名片由原有资源缓存提供，等比放入页头。
+
+| 文件 | 来源 |
+|---|---|
+| `course/24500.png` | `CHU_UI_Common_BK_cover_00.dds`，1920 × 1080 缩为 960 × 540，按版式取景并调混合强度 |
+| `course/medal-1.png` 至 `course/medal-6.png` | `CHU_UI_Common_emblem_00.dds` 大号栏原始裁片，Ⅴ 为 162 × 116，∞ 为 184 × 138 |
+| `course/difficulty-strip.png` | 内置 ImageGen 生成的透明切角底纹，由随机段位按难度着色并排印难度名 |
 
 资源安装在插件的 assets/ui 下，图片随私有发布包同步，Git 保留渲染代码与设计说明。运行时只读取小图。

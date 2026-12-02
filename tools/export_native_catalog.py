@@ -16,7 +16,8 @@ UNI = {
     "song.alias_add": "song.add_alias_cmd", "song.alias_delete": "song.del_alias_cmd",
     "story.search": "story.cmd_story", "story.list": "story.cmd_list", "story.random": "story.cmd_random",
     "game.status": "chuguess.chuguess_cmd", "game.hint": "chuguess.hint_cmd", "game.give_up": "chuguess.giveup_cmd",
-    "game.start": "chuguess.chuguess_cmd", "game.guess": "chuguess.guess_cmd chuguess.chuguess_cmd", "help.read": "help.chuhelp_cmd",
+    "game.start": "chuguess.chuguess_cmd", "game.guess": "chuguess.guess_cmd chuguess.chuguess_cmd",
+    "game.random_course": "random_course.random_course_cmd", "help.read": "help.chuhelp_cmd",
     "job.list": "job_control.jobs", "job.get": "job_control.jobs", "job.cancel": "job_control.cancel",
     "job.replay": "job_control.replay",
 }
@@ -27,6 +28,7 @@ CONDITIONS = {
     ("game.status", "chuguess.chuguess_cmd"): "当前群已有游戏，且命令参数为空。",
     ("game.guess", "chuguess.chuguess_cmd"): "当前群已有游戏，且命令参数为猜测内容。",
     ("game.start", "chuguess.chuguess_cmd"): "当前群没有进行中的游戏；参数为难度或留空。",
+    ("game.random_course", "random_course.random_course_cmd"): "随机一段至随机五段（也可写数字）或随机无限段，支持带 / 与不带 /。",
     ("job.list", "job_control.jobs"): "不带任务ID。",
     ("job.get", "job_control.jobs"): "带当前会话本人任务ID。",
 }

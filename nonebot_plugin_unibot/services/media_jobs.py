@@ -11,7 +11,7 @@ from weakref import WeakValueDictionary
 _submission_locks = WeakValueDictionary()
 
 CAPABILITIES = {"player.b50", "player.best", "player.legacy_rating", "player.profile", "player.progress", "player.recommend",
-                "player.song_scores", "song.search", "song.detail", "help.read"}
+                "player.song_scores", "song.search", "song.detail", "help.read", "game.random_course"}
 
 
 async def submit(bot, event, capability, arguments, *, origin="agent"):
@@ -33,7 +33,10 @@ async def submit(bot, event, capability, arguments, *, origin="agent"):
 
 
 async def _submit(bot, event, capability, arguments, key, *, origin):
+    from . import group_policy
     from .sync import existing_source, submit_operation
+    if capability == "game.random_course" and not group_policy.enabled(event, capability):
+        return outcome("FEATURE_DISABLED", "本群对应功能已关闭。", status="denied")
     old = await existing_source(bot, event, capability, key)
     prepare_cn_song = capability == "song.search" and "history_query" not in arguments
     if old is not None:
@@ -44,7 +47,6 @@ async def _submit(bot, event, capability, arguments, key, *, origin):
     payload = {"arguments": arguments}
     from .player_data import PLAYER_CAPABILITIES, get_reader, failure
     from .oauth import OAuthError
-    from . import group_policy
     if not group_policy.enabled(event, capability):
         return outcome("FEATURE_DISABLED", "本群对应功能已关闭。", status="denied")
     if "jp_version" in arguments and capability in {"player.best", "player.b50"}:
@@ -62,6 +64,22 @@ async def _submit(bot, event, capability, arguments, key, *, origin):
             _, payload["oauth_binding"] = await get_reader().oauth.credential_lease(bot.self_id, event.user_id)
         except OAuthError as error:
             return failure(error)
+    elif capability == "game.random_course":
+        try:
+            binding = await get_reader().oauth.current_binding(bot.self_id, event.user_id, ensure_id=True)
+            if binding:
+                payload["oauth_binding"] = binding
+            else:
+                payload["score_status"] = "unauthorized"
+        except OAuthError as error:
+            code = str(error)
+            payload["score_status"] = (
+                "not_configured" if code == "NOT_CONFIGURED"
+                else "unauthorized" if code in {"NOT_AUTHORIZED", "GRANT_INVALID"}
+                else "unavailable"
+            )
+        except Exception:
+            payload["score_status"] = "unavailable"
     if prepare_cn_song:
         from .song import prepare
         prepared = await prepare(arguments["query"])
@@ -90,6 +108,8 @@ async def render(bot, event, job, checkpoint=None):
     args, capability = job.payload["arguments"], job.capability_id
     from . import player, song
     from .player_data import PLAYER_CAPABILITIES
+    if capability == "game.random_course":
+        return await _render_random_course(bot, event, job, checkpoint)
     if capability in PLAYER_CAPABILITIES:
         if not job.payload.get("oauth_binding"):
             return outcome("AUTHORIZATION_CHANGED", "历史任务没有本次 OAuth 授权，请重新查询。", status="denied")
@@ -110,6 +130,105 @@ async def render(bot, event, job, checkpoint=None):
     return await read()
 
 
+async def _render_random_course(bot, event, job, checkpoint=None):
+    import asyncio
+
+    from . import random_course as rules
+    from .image_components import player_images
+    from .job_store import async_call, async_render
+    from .oauth import OAuthError
+    from .paths import SONGLIST_PATH
+    from .player_data import PlayerError, get_reader
+    from .random_course_images import draw_random_course
+    from .results import image
+    from .song_model import Catalog, read_catalog
+    from ..song import download_jacket
+
+    try:
+        catalog = Catalog(await async_call(read_catalog, SONGLIST_PATH))
+        catalog_version, available_rules = rules.active_rule_set(catalog)
+        rule = next((item for item in available_rules if item.key == job.payload["arguments"]["course"]), None)
+        if rule is None:
+            return outcome("INVALID_ARGUMENTS", "未知随机段位。", status="needs_input")
+        draw = rules.draw_course(catalog, rule)
+    except rules.RuleVersionError:
+        return outcome("RULESET_UNAVAILABLE", "当前国服版本尚未配置随机段位规则，未猜测选曲范围。",
+                       status="unavailable")
+    except rules.CoursePoolError as error:
+        detail = "、".join(error.levels)
+        return outcome("COURSE_POOL_EMPTY", f"随机段位曲池缺少 {detail} 等级谱面，请先更新国服曲库。",
+                       status="unavailable")
+    except (OSError, ValueError):
+        return outcome("CATALOG_UNAVAILABLE", "当前国服曲库不可用，请管理员更新曲库后重试。",
+                       status="unavailable")
+
+    snapshot = None
+    job.payload["personal_data_ready"] = False
+    score_status = job.payload.get("score_status")
+    if score_status is None:
+        score_status = "ok" if job.payload.get("oauth_binding") else "unauthorized"
+    if job.payload.get("oauth_binding"):
+        try:
+            snapshot = await get_reader().get(
+                bot, event, "game.random_course", expected=job.payload["oauth_binding"], checkpoint=checkpoint)
+            score_status = "ok"
+            job.payload["personal_data_ready"] = True
+        except (PlayerError, OAuthError) as error:
+            code = str(error)
+            score_status = (
+                "no_scores" if code == "NO_SCORES"
+                else "not_configured" if code == "NOT_CONFIGURED"
+                else "unauthorized" if code in {"NOT_AUTHORIZED", "GRANT_INVALID", "UPSTREAM_UNAUTHORIZED"}
+                else "rate_limited" if code == "RATE_LIMITED"
+                else "timeout" if code == "UPSTREAM_TIMEOUT"
+                else "unavailable"
+            )
+        except Exception:
+            score_status = "unavailable"
+
+    tracks, prediction = rules.assess_course(rule, catalog, draw, snapshot)
+    jacket_ids = sorted({track.choice.chart.jacket_id for track in tracks})
+    assets_task = player_images(snapshot.player) if snapshot is not None else asyncio.sleep(0, result=None)
+    jacket_tasks = [download_jacket(jacket_id) for jacket_id in jacket_ids]
+    assets, *jacket_images = await asyncio.gather(assets_task, *jacket_tasks)
+    jackets = {identity: picture for identity, picture in zip(jacket_ids, jacket_images) if picture is not None}
+    display_status = score_status
+    if snapshot is None and job.payload.get("oauth_binding") and score_status != "no_scores":
+        display_status = "unavailable"
+    content = await async_render(
+        lambda stopped: draw_random_course(
+            rule, rule.version, rules.version_title(catalog, rule.version), tracks, prediction, jackets,
+            player_assets=assets, player=snapshot.player if snapshot is not None else None,
+            score_status=display_status, stopped=stopped,
+        )
+    )
+    data = {
+        "course": rule.key,
+        "course_name": rule.name,
+        "rule_version": rule.version,
+        "catalog_version": catalog_version,
+        "rule_source": list(rule.source),
+        "pool_counts": dict(draw.pool_counts),
+        "prediction": prediction.key,
+        "prediction_label": prediction.label,
+        "prediction_confidence": prediction.confidence,
+        "score_status": score_status,
+        "tracks": [
+            {
+                "song_id": track.choice.song.id,
+                "level_index": track.choice.chart.difficulty,
+                "level": track.choice.chart.attributes.get("level"),
+                "constant": track.choice.chart.attributes.get("level_value"),
+                "score": track.record.get("score") if track.record else None,
+                "rating": track.record.get("rating") if track.record else None,
+                "prediction_score_source": track.score_source,
+            }
+            for track in tracks
+        ],
+    }
+    return outcome(data=data, artifacts=[image(content)])
+
+
 async def execute(bot, event, job, store, presentations):
     from nonebot.adapters.onebot.v11 import MessageSegment
     from .image_components import RenderFontError
@@ -117,6 +236,8 @@ async def execute(bot, event, job, store, presentations):
     from .player_data import job_authorized, PLAYER_CAPABILITIES, PlayerError, failure
     from . import group_policy
     started, sent, cached = False, 0, False
+    if job.capability_id == "game.random_course":
+        job.payload["personal_data_ready"] = False
     async def checkpoint():
         current = await store.get(job.job_id)
         if current is None or current.status in {"cancel_requested", "cancelled"}:

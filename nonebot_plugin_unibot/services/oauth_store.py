@@ -259,9 +259,14 @@ class OAuthStore:
         value = self.unpack(row["payload"])
         return bool(binding and value.get("binding_id") == binding and value.get("config") == fingerprint)
 
-    def current_binding(self, owner, fingerprint):
+    def current_binding(self, owner, fingerprint, ensure_id=False):
         row = self.get(owner)
         if not row or row["status"] not in {"active", "refreshing"}:
             return None
         value = self.unpack(row["payload"])
-        return value.get("binding_id") if value.get("config") == fingerprint else None
+        if value.get("config") != fingerprint:
+            return None
+        if not value.get("binding_id") and ensure_id and row["status"] == "active":
+            # Only an existing legacy grant needs the same local upgrade as a normal query.
+            return self.credential_lease(owner, fingerprint)[1]
+        return value.get("binding_id")

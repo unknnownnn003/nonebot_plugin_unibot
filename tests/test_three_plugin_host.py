@@ -20,7 +20,7 @@ import httpx,nonebot
 from cryptography.fernet import Fernet
 root=Path.cwd()
 for name in ['nonebot_plugin_unibot','nonebot_plugin_unknnownnn','nonebot_plugin_llmchat']:
-    source=SOURCE.parent/name/(name if name!='nonebot_plugin_llmchat' else '')
+    source=(SOURCE if name=='nonebot_plugin_unibot' else NEIGHBORS/name)/(name if name!='nonebot_plugin_llmchat' else '')
     shutil.copytree(source,root/name,ignore=shutil.ignore_patterns('.*','data','config','cache','__pycache__','tests','docs','previews','dist','tools','assets'))
     if name=='nonebot_plugin_unibot':
         shutil.copytree(source/'assets/fonts',root/name/'assets/fonts')
@@ -39,8 +39,10 @@ from nonebot_plugin_unibot.services.oauth_store import OAuthStore
 from nonebot_plugin_unknnownnn import feature_manager as fm,settings_flow
 from nonebot_plugin_llmchat import agent_tools as tools
 from nonebot_plugin_llmchat import init_plugin,cleanup_plugin
+from nonebot_plugin_llmchat import group_policy as llm_policy
 
-fm.config_data={'_policy_version':2,'123':{'_plugins':{'unibot':True,'llmchat':True,'unknnownnn':False},'_unibot':{key:True for key in fm.policy.UNIBOT_FEATURES}}}
+assert group_policy.manager() is not None
+fm.config_data={'_policy_version':2,'_whitelist':[],'123':{'_plugins':{'unibot':True,'llmchat':True,'unknnownnn':False},'_unibot':{key:True for key in fm.policy.UNIBOT_FEATURES}}}
 original=json.dumps(fm.config_data,sort_keys=True)
 assert fm.policy.capability_feature('oauth.manage')=='scores'
 assert fm.policy.capability_feature('player.legacy_rating')=='player'
@@ -67,6 +69,13 @@ pd._reader=pd.PlayerData(auth,transport=httpx.MockTransport(personal_api))
 transport=AsyncMock(return_value={'message_id':200})
 bot=Bot(NS(config=nonebot.get_driver().config,get_name=lambda:'OneBot V11',_call_api=transport),'1')
 g=event(group=123);private=event()
+assert 'random_course' in fm.policy.UNIBOT_FEATURES
+assert fm.policy.capability_feature('game.random_course')=='random_course'
+assert group_policy.enabled(g,'game.random_course')
+with group_policy.scope(g,'game.random_course'):
+    pass
+notice_job=NS(provider='nonebot_plugin_unibot',capability_id='game.random_course',
+             context_type='group',context_id='123')
 async def terminal(identifier):
     for _ in range(500):
         job=await sync._store.get(identifier)
@@ -80,11 +89,38 @@ async def run():
         async with engine.begin() as connection:
             await connection.run_sync(orm._metadatas[key].create_all)
     await init_plugin()
+    with await llm_policy.provider_notice_scope(notice_job):
+        pass
     registry=tools.registry
     assert set(registry.providers)==set(tools.PROVIDERS),registry.unavailable
     assert {'nb_unibot_best','nb_unibot_b50','nb_unibot_song_scores'} <= set(registry.specs)
     assert not {'nb_unibot_bind','nb_unibot_score_sync','nb_unibot_score_submit','nb_unibot_import_scores'} & set(registry.specs)
     assert 'nb_unibot_b50' in registry.select('/b50')
+    for phrase in ("随机一段", "随机二段", "随机三段", "随机四段", "随机五段", "随机无限段"):
+        assert 'nb_unibot_random_course' in registry.select('/'+phrase), phrase
+    context=tools.ToolContext(bot,g,'explicit_mention','cross-plugin')
+    assert (await registry.context_catalog(context))['nb_unibot_random_course'][1]['available']
+    selected=fm.config_data['123']['_unibot']
+    selected.pop('random_course')
+    assert not (await registry.context_catalog(context))['nb_unibot_random_course'][1]['available']
+    denied=await llm_api.invoke_capability('game.random_course',{'course':'I'},dict(bot=bot,event=g))
+    assert denied['code']=='FEATURE_DISABLED' and not calls
+    try:
+        with await llm_policy.provider_notice_scope(notice_job):
+            raise AssertionError('notification admitted with the feature disabled')
+    except Exception as error:
+        assert llm_policy.is_disabled(error), type(error)
+    selected['random_course']=True
+    admin=g.model_copy(update={'sender':g.sender.model_copy(update={'role':'admin'})})
+    member=g.model_copy(update={'sender':g.sender.model_copy(update={'role':'member'})})
+    with patch.object(fm,'CONFIG_FILE',root/'course-policy.json'):
+        assert '已在群' in await fm._handle_switch(bot,admin,'随机段位',False)
+        assert not group_policy.enabled(g,'game.random_course')
+        assert '跨群操作需要超级用户' in await fm._handle_switch(bot,admin,'234 随机段位',True)
+        assert '仅群主' in await fm._handle_switch(bot,member,'随机段位',True)
+        assert '已在群' in await fm._handle_switch(bot,admin,'random_course',True)
+        assert json.loads(fm.CONFIG_FILE.read_text(encoding='utf8'))==fm.config_data
+    assert group_policy.enabled(g,'game.random_course')
     for text in ('/旧框','查一下我的旧框','我的 Paradise Lost rating 多少','给我看看旧框 B30','按旧定数计算一下成绩','旧框两种模拟 Rating 分别是多少'):
         assert 'nb_unibot_legacy_rating' in registry.select(text), text
     spec=next(s for s in llm_api.describe_capabilities() if s['id']=='player.legacy_rating')
@@ -141,9 +177,20 @@ async def run():
         output=await player.query(bot,private,'player.b50',{})
         assert output['status']=='ok' and len(calls)==2
         fm.config_data['123']['_unibot']['player']=True
+        # A send can be stopped after staging, before the score status is persisted.
+        from nonebot.adapters.onebot.v11 import MessageSegment
+        from nonebot_plugin_unibot.services.presentation_store import scope
+        staged, _ = await sync._store.submit(provider='nonebot_plugin_unibot',
+            capability_id='game.random_course', operation_id='course-before-delivery',
+            bot_id='1', context_type='group', context_id='123', actor_id='7', source_message_id='910',
+            payload={'arguments': {'course': 'V'}, 'oauth_binding': await auth.current_binding('1', '7')})
+        await sync._presentations.stage(staged.job_id, scope(bot, g), '000000:main', MessageSegment.image(b'fixture'))
+        await sync._store.update(staged.job_id, status='interrupted', result={})
         await auth.unlink('1','7')
         view=await registry.context_catalog(context)
         assert view['nb_unibot_b50'][1]['unavailable_code']=='NOT_AUTHORIZED'
+        assert (await sync.replay(bot,g,staged.job_id))['code']=='AUTHORIZATION_CHANGED'
+        assert not await llm_api.get_job_materials(staged.job_id, dict(bot=bot,event=g))
         assert (await sync.replay(bot,g,legacy_job.job_id))['code']=='AUTHORIZATION_CHANGED'
         assert (await sync.replay(bot,g,job.job_id))['code']=='AUTHORIZATION_CHANGED'
         assert (await sync.query(bot,g,'get',job.job_id))['data']['result']['code']=='AUTHORIZATION_CHANGED'
@@ -159,8 +206,10 @@ print('THREE_PLUGIN_HOST_OK')
 '''
         with tempfile.TemporaryDirectory() as temp:
             env=dict(os.environ,PYTHONIOENCODING='utf8',PYTHONUTF8='1',PYTHONDONTWRITEBYTECODE='1')
+            neighbors=Path(env.get('UNIBOT_TEST_NEIGHBOR_ROOT', ROOT.parent)).resolve()
             try:
-                result=subprocess.run([sys.executable,'-u','-c','from pathlib import Path\nSOURCE=Path('+repr(str(ROOT))+')\n'+script],cwd=temp,env=env,capture_output=True,text=True,encoding='utf8',timeout=65)
+                roots=f'from pathlib import Path\nSOURCE=Path({str(ROOT)!r})\nNEIGHBORS=Path({str(neighbors)!r})\n'
+                result=subprocess.run([sys.executable,'-u','-c',roots+script],cwd=temp,env=env,capture_output=True,text=True,encoding='utf8',timeout=65)
             except subprocess.TimeoutExpired as error:
                 self.fail(str(error.stdout)+str(error.stderr))
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)

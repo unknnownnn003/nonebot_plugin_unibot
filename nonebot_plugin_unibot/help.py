@@ -20,6 +20,11 @@ HELP_SECTIONS = [
         ("/查看别名 [曲名、别名或 ID]", "查看本地与收录来源的别名，支持简繁、罗马音和变体字查找。"),
         ("/添加别名 [ID] [别名]", "为指定歌曲添加本地别名。"),
     ]),
+    ("随机段位", [
+        ("/随机一段 … /随机五段", "按 X-VERSE-X Random 规则抽取三曲；也支持 /随机1段 … /随机5段。"),
+        ("/随机无限 /随机无限段 /随机∞", "抽取 CLASS ∞ Random 三曲。"),
+        ("Random 成绩与预测", "落雪授权后按歌曲 ID、难度显示历史最高分、评级、技能标、FC/AJ/AJC 与单曲 Rating，并给出过段预测；未授权仍可随机。"),
+    ]),
     ("账号与成绩", [
         ("/落雪授权", "在当前聊天发起网页授权，绑定成功后 Bot 会尝试撤回原授权链接。"),
         ("/落雪确认 <网页确认串>", "由发起授权的本人提交，群内请自行撤回确认指令。"),
@@ -61,7 +66,9 @@ HELP_SECTIONS = [
 
 
 def help_text(topic=""):
-    aliases = {"成绩": "账号与成绩", "曲库": "曲库与推荐", "猜曲": "曲绘猜曲", "维护": "维护命令（SUPERUSER）", "任务": "任务控制"}
+    aliases = {"成绩": "账号与成绩", "曲库": "曲库与推荐", "段位": "随机段位",
+               "random": "随机段位", "猜曲": "曲绘猜曲",
+               "维护": "维护命令（SUPERUSER）", "任务": "任务控制"}
     topic = aliases.get(topic.strip(), topic.strip())
     selected = [(name, items) for name, items in HELP_SECTIONS if not topic or topic in name]
     if not selected:

@@ -53,6 +53,20 @@ NATIVE_CATALOG = json.loads(r'''{
       }
     ]
   },
+  "game.random_course": {
+    "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
+    "native_commands": [
+      {
+        "condition": "随机一段至随机五段（也可写数字）或随机无限段，支持带 / 与不带 /。",
+        "line": 11,
+        "matcher": "random_course_cmd",
+        "module": "random_course",
+        "pattern": "^\\s*[/!.／！．]?\\s*随机",
+        "registration": "on_regex",
+        "rule_source": "_matches_course"
+      }
+    ]
+  },
   "game.start": {
     "native_command_note": "原注册入口；参数语法和运行时命令前缀以原插件为准。",
     "native_commands": [

@@ -55,7 +55,7 @@ OAuth群内授权链接使用Bot自己的成功发送回执，按Bot/QQ/本次�
 
 ## LLM 接口与三插件依赖
 
-- 当前 API_VERSION=1、CAPABILITY_VERSION=4.6.0，公开26项能力。玩家能力为 `player.best/b50/legacy_rating/profile/progress/recommend/song_scores`，均为真实请求人的OAuth查询；OAuth授权/确认/解绑保持原生，不交给模型代理。
+- 当前 API_VERSION=1、CAPABILITY_VERSION=4.7.0，公开27项能力。玩家能力为 `player.best/b50/legacy_rating/profile/progress/recommend/song_scores`，均为真实请求人的OAuth查询；OAuth授权/确认/解绑保持原生，不交给模型代理。`game.random_course` 支持本人已授权时附加成绩与预测，群策略使用综合插件独立登记的 `random_course`。
 - 参数schema、ID、nb_unibot名称、effect、long_task、结果码与制品是跨插件契约。变更须核对LLMChat调用方、动态发现、静态快照及综合面板，按语义调整版本。当前移除 `player.bind`、`score.submit/sync/import_file`，旧缓存明确拒绝；`player.best`不再接收mode/version。
 - 保留 `describe_capabilities/context`、prepare/invoke、任务通知、材料及表达接口。结果统一 `services/results.outcome`，拒绝/缺配置/未知结果不能假报成功。写入继续真实用户确认和执行时重查权限。
 - `services/native_catalog.py` 由**本仓** `tools/export_native_catalog.py` 生成；命令改动后生成并运行 `--check`。OAuth单独列入NATIVE_ONLY_COMMANDS，不作为模型工具。不能运行旧邻仓生成器覆盖。
@@ -64,7 +64,7 @@ OAuth群内授权链接使用Bot自己的成功发送回执，按Bot/QQ/本次�
 
 ## 统一群策略与任务
 
-- 唯一策略源为宿主综合插件 `feature_config.json`，_policy_version=2；每群 `_plugins.unibot` 总开关和 `_unibot` 的 songs/scores/player/recommend/story/guess/maintenance/help 单项。新群/新功能默认关闭，总开关关闭保留选择；旧白名单不强制开功能。
+- 唯一策略源为宿主综合插件 `feature_config.json`，_policy_version=2；每群 `_plugins.unibot` 总开关和 `_unibot` 的 songs/scores/player/recommend/story/guess/maintenance/help/random_course 单项。新群/新功能默认关闭，总开关关闭保留选择；旧白名单不强制开功能。
 - 无综合提供者时群业务默认拒绝，私聊仍受本人身份/授权约束。SUPERUSER不绕过本人OAuth查询边界。群设置不改绘图审核、额度、账本或其他插件权限。
 - 当前执行点都重查群策略；不能只依赖预处理器ContextVar或普通API hook异常，前者不能从子任务回传，后者可能被框架吞掉。拒绝测试必须证明底层API未调用。
 - 本人 job.list/get/cancel 保持可用，job.replay 是发送操作，不套查询例外。结果投递未知不自动重试；补发只读缓存，不重新查分/生图。LLM通知器缺席不能阻断原生结果。
