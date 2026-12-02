@@ -153,6 +153,14 @@ async def run():
             search=await media_jobs.submit(bot,search_event,'song.search',{'query':'10'},origin='command')
             await terminal(search['data']['job_id'])
         assert transport.await_count==4 # Song lookup sends its image, no generation receipt.
+        from nonebot_plugin_unibot.services.results import image, outcome
+        course_event=g.model_copy(update={'message_id':907})
+        with patch.object(media_jobs,'_render_random_course',AsyncMock(return_value=outcome(artifacts=[image(b'fixture')]))):
+            course=await media_jobs.submit(bot,course_event,'game.random_course',{'course':'V'},origin='command')
+            course_job=await terminal(course['data']['job_id'])
+        assert course_job.status=='succeeded' and course_job.result['data']['artifact_delivery']=='sent'
+        assert transport.await_count==5 and '正在生成' not in str(transport.await_args)
+        assert await sync._notify(course_job)=={'silent':True}
         before=transport.await_count
         historical_song=next(s for s in catalog['songs'] if s['id']==10)
         historical_chart=next(c for c in historical_song['difficulties'] if c['difficulty']==3)
